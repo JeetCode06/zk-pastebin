@@ -1,5 +1,13 @@
 {
-  "dependencies": {
-    "highlight.js": "^11.12.0"
+  "name": "zk-pastebin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-knowledge pastebin: text is encrypted in the browser, the server only stores ciphertext",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "npm ci --prefix client --include=dev && npm run build --prefix client && npm ci --prefix server --omit=dev",
+    "start": "npm start --prefix server"
   }
 }

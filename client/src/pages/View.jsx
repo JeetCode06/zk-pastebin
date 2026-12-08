@@ -1,67 +1,64 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { decryptPaste, hasCrypto } from "../crypto.js";
+import { decryptPaste, hasCrypto, KEY_RE } from "../crypto.js";
 import { highlight } from "../languages.js";
 
-const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+const NOT_FOUND = "This paste does not exist, has expired, or was already read.";
 
 export default function View() {
   const { id } = useParams();
-  const key = window.location.hash.slice(1);
-  const [status, setStatus] = useState("loading");
+  const key = globalThis.location.hash.slice(1);
   const [meta, setMeta] = useState(null);
   const [paste, setPaste] = useState(null);
-  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [opening, setOpening] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const r = await fetch(`/api/pastes/${id}/meta`);
-        if (cancelled) return;
-        if (r.status === 404) return setStatus("notfound");
-        if (!r.ok) return setStatus("error");
-        setMeta(await r.json());
-        setStatus("ready");
-      } catch {
-        if (!cancelled) setStatus("error");
-      }
-    })();
-    return () => { cancelled = true; };
+    fetch(`/api/pastes/${encodeURIComponent(id)}/meta`)
+      .then(async (res) => {
+        if (res.ok) setMeta(await res.json());
+        else setMessage(res.status === 404 ? NOT_FOUND : `Could not load this paste (error ${res.status}).`);
+      })
+      .catch(() => setMessage("Could not reach the server."));
   }, [id]);
 
-  async function reveal() {
-    setError("");
+  async function openPaste() {
+    setOpening(true);
     try {
-      const r = await fetch(`/api/pastes/${id}`);
-      if (r.status === 404) return setStatus("notfound");
-      if (!r.ok) throw new Error("server");
-      const data = await r.json();
-      setPaste(await decryptPaste(data, key));
-      setStatus("done");
-    } catch (e) {
-      setError(e.name === "OperationError" ? "Wrong key, or the data was altered." : "Could not read this paste.");
+      const res = await fetch(`/api/pastes/${encodeURIComponent(id)}/open`, { method: "POST" });
+      if (res.status === 404) {
+        setMessage(NOT_FOUND);
+        return;
+      }
+      if (!res.ok) throw new Error(`server error ${res.status}`);
+      setPaste(await decryptPaste(await res.json(), key));
+    } catch (err) {
+      const reason = err.name === "OperationError" ? "Wrong key, or the data was altered." : "Could not read this paste.";
+      setMessage(meta.burn ? `${reason} It was a burn-after-reading paste, so it is now gone.` : reason);
     }
   }
 
   if (!hasCrypto()) return <p>This page needs HTTPS (or localhost) because it uses the Web Crypto API.</p>;
-  if (status === "loading") return <p>Loading…</p>;
-  if (status === "error") return <p className="err">Could not reach the server.</p>;
-  if (status === "notfound") return <p>This paste does not exist, has expired, or was already read.</p>;
-  if (!KEY_RE.test(key)) return <p className="err">This link is missing its decryption key (the part after #).</p>;
-
-  if (status === "done") {
+  if (message) return <p className="err">{message}</p>;
+  if (paste) {
     const html = highlight(paste.text, paste.lang);
     return html
       ? <pre><code className="hljs" dangerouslySetInnerHTML={{ __html: html }} /></pre>
       : <pre>{paste.text}</pre>;
   }
+  if (!meta) return <p>Loading…</p>;
+  if (!KEY_RE.test(key)) {
+    return <p className="err">This link is missing its decryption key, or it got cut off. Ask for the full link.</p>;
+  }
 
   return (
     <div>
-      {meta.burn && <p className="warn">This paste self-destructs once revealed. Refreshing afterwards will not bring it back.</p>}
-      <button onClick={reveal}>Reveal paste</button>
-      {error && <p className="err">{error}</p>}
+      {meta.burn && (
+        <p className="warn">This paste self-destructs once revealed. Refreshing afterwards will not bring it back.</p>
+      )}
+      <button type="button" onClick={openPaste} disabled={opening}>
+        {opening ? "Opening…" : "Reveal paste"}
+      </button>
     </div>
   );
 }

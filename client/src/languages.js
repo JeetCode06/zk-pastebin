@@ -10,15 +10,17 @@ import xml from "highlight.js/lib/languages/xml";
 import css from "highlight.js/lib/languages/css";
 import "highlight.js/styles/github-dark.css";
 
-Object.entries({ javascript, python, cpp, java, json, sql, bash, xml, css })
-  .forEach(([name, def]) => hljs.registerLanguage(name, def));
+Object.entries({ javascript, python, cpp, java, json, sql, bash, xml, css }).forEach(([name, def]) =>
+  hljs.registerLanguage(name, def)
+);
 
 export const LANGS = [
   ["plaintext", "Plain text"], ["javascript", "JavaScript"], ["python", "Python"], ["cpp", "C++"],
   ["java", "Java"], ["json", "JSON"], ["sql", "SQL"], ["bash", "Bash"], ["xml", "HTML"], ["css", "CSS"],
 ];
 
+// highlight.js escapes the text and only adds its own <span> tags, so the result is safe to insert.
 export function highlight(text, lang) {
-  if (lang === "plaintext" || text.length > 100_000 || !hljs.getLanguage(lang)) return null;
+  if (!hljs.getLanguage(lang) || text.length > 100_000) return null;
   return hljs.highlight(text, { language: lang }).value;
 }
